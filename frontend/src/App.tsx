@@ -13,6 +13,10 @@ import { DEFAULT_DIAGRAM_THEME, UI_THEME_STORAGE, diagramThemes, readUITheme, ui
 const DiagramThemeContext = createContext<DiagramTheme>(DEFAULT_DIAGRAM_THEME);
 
 const STORAGE = 'littleu.document.v1';
+// getRandomValues also works on HTTP origins; randomUUID requires HTTPS/localhost.
+function randomId() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
 type Editor = { diagram: Diagram; history: History };
 function editorFor(diagram: Diagram): Editor { return { diagram, history: { past: [], present: serializeDiagram(diagram), future: [] } }; }
 function initialDocument() {
@@ -201,7 +205,7 @@ export default function App() {
     setSelection(null);
   }
   function addClass() {
-    const id = `class-${crypto.randomUUID()}`;
+    const id = `class-${randomId()}`;
     const center = flow.current?.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 }) ?? { x: 100, y: 100 };
     commit((previous) => ({ ...previous, nodes: [...previous.nodes.map((node) => ({ ...node, selected: false })), { id, type: 'umlClass', position: center, selected: true, data: { name: `NewClass${previous.nodes.length + 1}`, attributes: [], methods: [], width: 230, height: 160 } }] }));
     setSelection({ type: 'node', id });
@@ -284,7 +288,7 @@ export default function App() {
             const ids = new Set(removedNodes.map((node) => node.id)), edgeIds = new Set(removedEdges.map((edge) => edge.id));
             commit((previous) => ({ ...previous, nodes: previous.nodes.filter((node) => !ids.has(node.id)), edges: previous.edges.filter((edge) => !edgeIds.has(edge.id) && !ids.has(edge.source) && !ids.has(edge.target)) })); setSelection(null); return false;
           }}
-          onConnect={(connection) => { if (!draft.current && !previewing) commit((previous) => ({ ...previous, edges: [...previous.edges, { id: `relation-${crypto.randomUUID()}`, type: 'umlRelation', source: connection.source, target: connection.target, label: '', data: { kind: newRelation, sourceMultiplicity: '', targetMultiplicity: '' } }] })); }}
+          onConnect={(connection) => { if (!draft.current && !previewing) commit((previous) => ({ ...previous, edges: [...previous.edges, { id: `relation-${randomId()}`, type: 'umlRelation', source: connection.source, target: connection.target, label: '', data: { kind: newRelation, sourceMultiplicity: '', targetMultiplicity: '' } }] })); }}
           onNodeClick={(_, node) => { if (!previewing) { setSelection({ type: 'node', id: node.id }); setInspectorTab('properties'); } }} onEdgeClick={(_, edge) => { if (!previewing) { setSelection({ type: 'edge', id: edge.id }); setInspectorTab('properties'); } }} onPaneClick={() => setSelection(null)}
           deleteKeyCode={['Backspace', 'Delete']} fitView fitViewOptions={{ padding: .25 }} minZoom={.1} maxZoom={2}>
           <Background variant={BackgroundVariant.Dots} gap={22} size={1} color={palette.grid} /><Controls showInteractive={false} /><MiniMap nodeColor={palette.border} maskColor="#8080801a" pannable zoomable />
