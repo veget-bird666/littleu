@@ -130,3 +130,5 @@ npm run build
 生产部署需要单独配置静态文件服务和 `/api` 反向代理；Vite 代理仅用于开发。
 
 后端已按路由、数据模型、业务逻辑及配置拆分，目录说明、配置与测试命令见 [后端学习指南](backend/README.md)。
+
+Docker 部署、GitHub Actions 配置、首次迁移与回滚步骤见 [部署指南](deploy/README.md)。

@@ -1,0 +1,32 @@
+name: littleu
+services:
+  backend:
+    image: littleu-backend:${LITTLEU_IMAGE_TAG:-local}
+    build: ./backend
+    restart: unless-stopped
+    init: true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+  frontend:
+    image: littleu-frontend:${LITTLEU_IMAGE_TAG:-local}
+    build: ./frontend
+    restart: unless-stopped
+    ports:
+      - '${LITTLEU_PORT:-8080}:80'
+    depends_on:
+      backend:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
