@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Called inside an uploaded release directory containing compose.yaml and images.tar.gz.
+# Called inside an uploaded release directory containing source and frontend dist.
 release_dir="$(cd -- "$(dirname -- "$0")" && pwd)"
 root_dir="$(dirname -- "$release_dir")"
 tag="${1:?Usage: deploy.sh COMMIT_SHA [PORT]}"
@@ -13,8 +13,9 @@ flock -w 600 9
 
 previous="$(readlink -f "$root_dir/current" 2>/dev/null || true)"
 cd "$release_dir"
-gzip -dc images.tar.gz | sudo -n docker load
 printf 'LITTLEU_IMAGE_TAG=%s\nLITTLEU_PORT=%s\n' "$tag" "$port" > .env
+# Build before touching running containers; reuse cached base images and dependencies.
+sudo -n docker compose build
 
 rollback() {
     echo 'Deployment failed. Restoring previous release if available.' >&2
@@ -29,7 +30,7 @@ for attempt in {1..20}; do
     if curl --fail --silent --max-time 5 "http://127.0.0.1:$port/api/health" && \
        curl --fail --silent --max-time 5 "http://127.0.0.1:$port/" -o /dev/null; then
         ln -sfn "$release_dir" "$root_dir/current"
-        rm -f images.tar.gz
+        rm -f release.tar.gz
         echo "Deployment successful: $tag on port $port"
         exit 0
     fi

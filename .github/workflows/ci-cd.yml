@@ -25,6 +25,11 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          retention-days: 7
   backend:
     runs-on: ubuntu-latest
     steps:
@@ -47,19 +52,25 @@ jobs:
       cancel-in-progress: false
     environment: production
     env:
-      LITTLEU_IMAGE_TAG: ${{ github.sha }}
       DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
       DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
       DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '8080' }}
     steps:
       - uses: actions/checkout@v4
-      - name: Build and package images on GitHub
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+      - name: Package application files
         run: |
-          docker compose build
-          mkdir bundle
-          docker save "littleu-frontend:$LITTLEU_IMAGE_TAG" "littleu-backend:$LITTLEU_IMAGE_TAG" | gzip -1 > bundle/images.tar.gz
-          cp compose.yaml bundle/
+          mkdir -p bundle/frontend
+          git archive HEAD backend compose.yaml deploy | tar -x -C bundle
+          cp deploy/frontend.Dockerfile bundle/frontend/Dockerfile
+          cp frontend/nginx.conf bundle/frontend/
+          cp -r frontend/dist bundle/frontend/dist
           cp deploy/deploy.sh bundle/
+          tar -czf release.tar.gz -C bundle .
+          ls -lh release.tar.gz
       - name: Set up SSH
         env:
           SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
@@ -71,12 +82,12 @@ jobs:
           printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
           printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
-      - name: Transfer and deploy without an image registry
+      - name: Transfer application and build on server
         run: |
           remote_dir="littleu/releases/$GITHUB_SHA"
           ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$DEPLOY_USER@$DEPLOY_HOST" "mkdir -p '$remote_dir'"
-          scp -o BatchMode=yes -o StrictHostKeyChecking=yes bundle/* "$DEPLOY_USER@$DEPLOY_HOST:$remote_dir/"
-          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$DEPLOY_USER@$DEPLOY_HOST" "bash '$remote_dir/deploy.sh' '$GITHUB_SHA' '$DEPLOY_PORT'"
+          scp -o BatchMode=yes -o StrictHostKeyChecking=yes release.tar.gz "$DEPLOY_USER@$DEPLOY_HOST:$remote_dir/"
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$DEPLOY_USER@$DEPLOY_HOST" "cd '$remote_dir' && tar -xzf release.tar.gz && bash deploy.sh '$GITHUB_SHA' '$DEPLOY_PORT'"
       - name: Remove runner SSH key
         if: always()
         run: rm -f ~/.ssh/id_ed25519
